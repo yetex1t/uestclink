@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="256" height="256">
+  <title>UESTCLink Logo</title>
+  <defs>
+    <linearGradient id="bg" x1="0.2" y1="0.1" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#18aaff" />
+      <stop offset="0.5" stop-color="#066df0" />
+      <stop offset="1" stop-color="#1940c4" />
+    </linearGradient>
+  </defs>
+  <path fill="url(#bg)" d="M42 3H86C113 3 125 15 125 42V86C125 113 113 125 86 125H42C15 125 3 113 3 86V42C3 15 15 3 42 3Z" />
+  <g transform="rotate(12 64 64)">
+    <path fill="#ffffff" d="M64 88C54 71 33 69 16 60C10 57 14 48 19 44Q17 40 25 35C26 29 33 27 38 26Q41 20 50 21C56 17 59 20 60 26L64 42C67 35 67 18 75 19C80 19 85 20 87 24Q96 24 100 32Q110 35 110 43C115 48 119 55 113 59C95 69 77 70 64 88Z M33.4 46.1C46 53.3 55.8 64.1 62.2 76Q63.7 78.9 65.4 76C72 64.6 82.8 53.1 96.2 44.8C97.5 44 96.9 42.6 95.4 43.1C82.7 47.2 72.3 55.3 65.2 65.7Q64 67.4 62.9 65.6C56.3 55.3 46.1 48.3 34.2 44.3C32.7 43.8 32.1 45.4 33.4 46.1Z" fill-rule="evenodd" />
+    <path fill="none" d="M64 81Q58 103 41 109" stroke="#ffffff" stroke-width="7" stroke-linecap="round" />
+  </g>
+</svg>

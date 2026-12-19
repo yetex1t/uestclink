@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1280" height="640" viewBox="0 0 640 320">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#e4f3ff"/>
+      <stop offset=".5" stop-color="#fcfdff"/>
+      <stop offset="1" stop-color="#e9f3ff"/>
+    </linearGradient>
+    <linearGradient id="blue">
+      <stop stop-color="#59c2fa"/>
+      <stop offset="1" stop-color="#1364ed"/>
+    </linearGradient>
+    <g id="ripples" fill="none" stroke="#78bfff" stroke-width="1.2">
+      <path d="M-2 238 C92 350 207 230 360 330"/>
+      <path d="M-2 248 C96 352 209 245 350 334"/>
+      <path d="M-2 258 C100 354 211 260 340 338"/>
+      <path d="M-2 268 C104 356 213 275 330 342"/>
+      <path d="M-2 278 C108 358 215 290 320 346"/>
+      <path d="M-2 288 C112 360 217 305 310 350"/>
+    </g>
+  </defs>
+  <path fill="url(#paper)" d="M0 0H640V320H0Z"/>
+  <g opacity=".27">
+    <use xlink:href="#ripples"/>
+    <use xlink:href="#ripples" transform="rotate(180 320 160)"/>
+  </g>
+  <path d="M276 126l20 20-20 20 M310 126l20 20-20 20 M344 126l20 20-20 20"
+        fill="none" stroke="url(#blue)" stroke-width="8.5"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

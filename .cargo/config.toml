@@ -1,0 +1,7 @@
+# Keep the Windows desktop/service executable independent of the VC runtime redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# Match the app's minimum version for direct Cargo builds on macOS.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "12.0"

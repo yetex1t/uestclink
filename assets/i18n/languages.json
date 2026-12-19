@@ -1,0 +1,4 @@
+{
+  "languages": ["zh-CN", "en-US"],
+  "fallback": "en-US"
+}
