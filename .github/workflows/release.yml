@@ -1,0 +1,194 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate tag and extract release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er '.packages[] | select(.name == "uestclink") | .version')
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Expected tag v$version for the version in Cargo.toml"
+            exit 1
+          fi
+          sh -n build-linux.sh
+          bash -n build-macos.sh
+
+          # Accept a date after the version and stop at the next release heading.
+          awk -v heading="[$version]" '
+            $1 == "##" {
+              selected = ($2 == heading)
+              if (selected) count++
+              next
+            }
+            selected && (has_body || NF) {
+              if (!has_body) print "## Release Notes\n"
+              print
+              has_body = 1
+            }
+            END { if (count != 1 || !has_body) exit 1 }
+          ' CHANGELOG.md > release_body.md || {
+            echo "::error::Expected one nonempty CHANGELOG.md section for [$version]"
+            exit 1
+          }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release_body.md
+          if-no-files-found: error
+
+  build:
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-2025
+          - platform: linux
+            runner: ubuntu-24.04
+          - platform: macos
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update
+
+      - name: Build and verify Windows ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          .\build-windows.ps1 --package
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $zip = "dist/windows/UESTCLink-$version-windows-amd64.zip"
+          $out = Join-Path $env:RUNNER_TEMP 'windows-zip'
+          Expand-Archive -LiteralPath $zip -DestinationPath $out
+          $expected = Get-FileHash 'target/release/uestclink.exe'
+          $actual = Get-FileHash (Join-Path $out 'UESTCLink.exe')
+          if ($actual.Hash -ne $expected.Hash) { throw 'Unexpected executable in ZIP' }
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libfontconfig-dev libvulkan1 \
+            libxcb1-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libarchive-tools
+
+          cd "$RUNNER_TEMP"
+          archive=nfpm_2.49.2_Linux_x86_64.tar.gz
+          curl -fsSL --retry 3 "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/$archive" -o "$archive"
+          echo "494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15  $archive" | sha256sum -c -
+          mkdir -p nfpm-bin
+          tar -xzf "$archive" -C nfpm-bin nfpm
+          echo "$RUNNER_TEMP/nfpm-bin" >> "$GITHUB_PATH"
+
+      - name: Build and verify Linux packages
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh build-linux.sh --package
+          base="dist/linux/UESTCLink-${GITHUB_REF_NAME#v}-linux-amd64"
+          for format in deb rpm pkg.tar.zst; do
+            out=$(mktemp -d)
+            if [[ "$format" == deb ]]; then
+              dpkg-deb --extract "$base.$format" "$out"
+            else
+              bsdtar -xf "$base.$format" -C "$out"
+            fi
+            test -x "$out/usr/bin/uestclink"
+            cmp target/release/uestclink "$out/usr/bin/uestclink"
+          done
+
+      - name: Build and verify universal macOS DMG
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          bash build-macos.sh --package
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.platform }}
+          path: dist/${{ matrix.platform }}/
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: staging
+
+      - name: Verify release files and generate checksums
+        working-directory: staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#v}
+          base="UESTCLink-$version"
+          files=(
+            "$base-windows-amd64.zip"
+            "$base-linux-amd64.deb"
+            "$base-linux-amd64.rpm"
+            "$base-linux-amd64.pkg.tar.zst"
+            "$base-macos-universal.dmg"
+          )
+          for file in "${files[@]}" release_body.md; do
+            test -s "$file" || { echo "::error::Missing or empty $file"; exit 1; }
+          done
+          sha256sum "${files[@]}" > SHA256SUMS
+          mkdir ../dist
+          mv "${files[@]}" SHA256SUMS release_body.md ../dist/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: uestclink-packages
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Create release
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#v}
+          flags=(--verify-tag --title "UESTCLink $GITHUB_REF_NAME" --notes-file release_body.md)
+          if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            "${flags[@]}" UESTCLink-* SHA256SUMS
